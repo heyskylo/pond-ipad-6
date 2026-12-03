@@ -50,6 +50,22 @@ Item {
         acceptedButtons: Qt.NoButton
         onEntered: input.forceActiveFocus()
     }
+
+    // Embedded on-screen keyboard: a WlSessionLock surface takes exclusive input,
+    // so an external keyboard (wvkbd) can't float over it. This gives touch devices
+    // a way to enter the password. Declared last so its keys receive taps.
+    LockKeyboard {
+        id: keyboard
+        inputContext: root.controller
+        maximumLength: root.maximumLength
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 48
+        visible: opacity > 0
+        opacity: (root.showPresentation && root.controller.acceptingInput) ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+    }
+
     Connections {
         target: root.controller
         function onInputReset() { view.showPassword = false; }
