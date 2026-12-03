@@ -37,8 +37,7 @@ jobs:
           for pkg in quickshell-git vicinae; do
             sudo -u builder bash -euxc "
               cd ~ && git clone --depth 1 https://aur.archlinux.org/$pkg.git && cd $pkg
-              makepkg -s -i -A --noconfirm --needed  # -A: AUR PKGBUILDs often list only x86_64
-              cp *.pkg.tar.zst /out/
+              PKGDEST=/out makepkg -s -i -A --noconfirm --needed  # -A: AUR PKGBUILDs often list only x86_64
             "
           done
 
