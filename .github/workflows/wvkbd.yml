@@ -1,0 +1,28 @@
+# Builds the wvkbd on-screen keyboard (AUR) for aarch64. ~5 min.
+# Artifact "wvkbd": the .pkg.tar.zst -> sudo pacman -U on the iPad.
+name: wvkbd keyboard
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: menci/archlinuxarm:base-devel
+    steps:
+      - run: |
+          sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed git sudo
+          useradd -m builder && echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          mkdir -p /out && chown builder /out
+      - name: Build wvkbd
+        run: |
+          sudo -u builder bash -euxc '
+            cd ~ && git clone --depth 1 https://aur.archlinux.org/wvkbd.git && cd wvkbd
+            PKGDEST=/out makepkg -s -A --noconfirm --needed
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wvkbd
+          path: /out/*.pkg.tar.zst
