@@ -1,0 +1,47 @@
+# Builds aarch64 Arch Linux ARM packages for the iPad on GitHub's native ARM runner.
+# Output (artifact "aarch64-packages"): quickshell-git, vicinae .pkg.tar.zst + the Pond.System plugin.
+# On the iPad: sudo pacman -U *.pkg.tar.zst
+name: aarch64 build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    container:
+      image: menci/archlinuxarm:base-devel  # community Arch Linux ARM image
+    steps:
+      - name: Set up build user
+        run: |
+          pacman -Syu --noconfirm --needed git cmake ninja sudo
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          mkdir -p /out && chown builder /out
+
+      - uses: actions/checkout@v4
+
+      - name: Build Pond.System plugin
+        run: |
+          pacman -S --noconfirm --needed qt6-base qt6-declarative networkmanager-qt wayland
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          tar -C build -czf /out/pond-system-plugin-aarch64.tar.gz Pond
+
+      - name: Build AUR packages
+        run: |
+          for pkg in quickshell-git vicinae; do
+            sudo -u builder bash -euxc "
+              cd ~ && git clone --depth 1 https://aur.archlinux.org/$pkg.git && cd $pkg
+              makepkg -s -i -A --noconfirm --needed  # -A: AUR PKGBUILDs often list only x86_64
+              cp *.pkg.tar.zst /out/
+            "
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aarch64-packages
+          path: /out/*
