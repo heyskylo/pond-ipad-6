@@ -1,6 +1,7 @@
-# Fast job: builds only the Pond.System aarch64 plugin and packages the COMPLETE
-# module (plugin + backing lib + qmldir + qmltypes). ~5 min vs the full build.
-# Artifact "pond-system": psp.tar.gz -> extract into ~/.local/lib/qml/Pond/
+# Fast job: builds the aarch64 native QML plugins (Pond.System + Pond.Screenshot.Native),
+# makes them self-contained with an $ORIGIN rpath, and packages the whole Pond/ module tree
+# (native plugins + the pure-QML Screenshot files). ~5 min.
+# Artifact "pond-system": psp.tar.gz -> extract into ~/.local/lib/qml/  (gives ~/.local/lib/qml/Pond/...)
 name: pond-system plugin
 
 on:
@@ -14,18 +15,30 @@ jobs:
     steps:
       - run: |
           sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
-          pacman -Syu --noconfirm --needed git cmake ninja qt6-base qt6-declarative networkmanager-qt wayland
+          pacman -Syu --noconfirm --needed git cmake ninja qt6-base qt6-declarative networkmanager-qt wayland patchelf
 
       - uses: actions/checkout@v4
 
-      - name: Build and assemble the full module
+      - name: Build native plugins
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build
-          # Collect every Pond.System artifact, wherever cmake put it, into one tree
-          mkdir -p out/Pond/System
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build
+          cmake -B build-ss -G Ninja -DCMAKE_BUILD_TYPE=Release screenshot/native && cmake --build build-ss
+
+      - name: Assemble the Pond/ tree
+        run: |
+          mkdir -p out/Pond/System out/Pond/Screenshot/Native
+          # System: plugin + backing lib + metadata
           cp -r build/Pond/System/. out/Pond/System/
           find build -name 'libpond_system*.so' -exec cp {} out/Pond/System/ \;
+          # Screenshot: pure-QML files from the repo + the native plugin
+          cp screenshot/qmldir screenshot/State.qml screenshot/Preview.qml screenshot/clipboard.py out/Pond/Screenshot/
+          cp -r screenshot/assets out/Pond/Screenshot/
+          cp -r build-ss/Pond/Screenshot/Native/. out/Pond/Screenshot/Native/
+          find build-ss -name 'libpond_screenshot_drag*.so' -exec cp {} out/Pond/Screenshot/Native/ \;
+          # Make each plugin find its sibling backing lib without LD_LIBRARY_PATH
+          for so in out/Pond/System/libpond_systemplugin.so out/Pond/Screenshot/Native/libpond_screenshot_dragplugin.so; do
+            patchelf --set-rpath '$ORIGIN' "$so"
+          done
           tar -C out -czf psp.tar.gz Pond
           echo "== packaged ==" && tar -tzf psp.tar.gz
 
