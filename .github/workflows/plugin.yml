@@ -1,0 +1,35 @@
+# Fast job: builds only the Pond.System aarch64 plugin and packages the COMPLETE
+# module (plugin + backing lib + qmldir + qmltypes). ~5 min vs the full build.
+# Artifact "pond-system": psp.tar.gz -> extract into ~/.local/lib/qml/Pond/
+name: pond-system plugin
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    container:
+      image: menci/archlinuxarm:base-devel
+    steps:
+      - run: |
+          sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
+          pacman -Syu --noconfirm --needed git cmake ninja qt6-base qt6-declarative networkmanager-qt wayland
+
+      - uses: actions/checkout@v4
+
+      - name: Build and assemble the full module
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          # Collect every Pond.System artifact, wherever cmake put it, into one tree
+          mkdir -p out/Pond/System
+          cp -r build/Pond/System/. out/Pond/System/
+          find build -name 'libpond_system*.so' -exec cp {} out/Pond/System/ \;
+          tar -C out -czf psp.tar.gz Pond
+          echo "== packaged ==" && tar -tzf psp.tar.gz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pond-system
+          path: psp.tar.gz
