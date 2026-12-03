@@ -17,6 +17,7 @@ jobs:
     steps:
       - name: Set up build user
         run: |
+          sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf  # pacman's Landlock sandbox fails in Docker
           pacman -Syu --noconfirm --needed git cmake ninja sudo
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
